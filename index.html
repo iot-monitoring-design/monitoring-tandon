@@ -624,7 +624,7 @@ html[data-theme="light"] .login-greet{color:#b45309}
 
     <button type="submit" id="loginBtn" class="login-btn"><span class="spin"></span><span class="lbl">Masuk</span></button>
 
-    <p class="login-foot">Password tidak disimpan oleh halaman ini.<br>Developed by Trisuyono</p>
+    <p class="login-foot">Password tidak disimpan oleh halaman ini.<br>developed by Trisuyono</p>
   </form>
 </div>
 
@@ -764,8 +764,9 @@ const MQTT_PORT=8084;
 let MQTT_HOST="", MQTT_USERNAME="", MQTT_PASSWORD="";
 
 /* Batas waktu tanpa data segar sebelum dianggap OFFLINE.
-   Atur sekitar 3x interval kirim ESP32 (mis. kirim tiap 5 dtk -> 15000). */
-const OFFLINE_TIMEOUT=15000;
+   Atur sekitar 3x interval kirim ESP32 yang paling lambat
+   (ESP32 kirim tiap 15 dtk -> 45000). */
+const OFFLINE_TIMEOUT=45000;
 
 /* ALARM LEVEL KRITIS (berbunyi selama dashboard dibuka) */
 const ALARM_LEVEL=20;               /* alarm bila level <= 20% */
@@ -1113,9 +1114,12 @@ for(let i=0;i<bars.length;i++)bars[i].classList.toggle("on",i<n);
 
 /* UPDATE TANDON */
 function updateTank(id,data){
-const percent=data.persen == null || data.persen === "" ? NaN : Number(data.persen);
-const cm=Number(data.cm);
-const pulse=Number(data.pulse);
+/* ESP32 mengirim valid:false bila sensor gagal membaca:
+   perangkat tetap ONLINE, tetapi level ditandai SENSOR ERROR */
+const sensorError=data.valid===false;
+const percent=sensorError||data.persen == null || data.persen === "" ? NaN : Number(data.persen);
+const cm=sensorError||data.cm == null || data.cm === "" ? NaN : Number(data.cm);
+const pulse=sensorError||data.pulse == null ? NaN : Number(data.pulse);
 const rssi=Number(data.rssi);
 
 tanks[id].percent=Number.isFinite(percent)?percent:null;
@@ -1135,6 +1139,8 @@ document.getElementById("water"+id).style.height=p+"%";
 document.getElementById("bar"+id).style.width=p+"%";
 updateLevelStatus(id,percent);
 addChartData(id,percent);
+}else if(sensorError){
+showSensorError(id);
 }
 
 document.getElementById("cm"+id).innerText=
@@ -1146,11 +1152,23 @@ Number.isFinite(rssi)?rssi+" dBm":"-- dBm";
 updateSignal(id,rssi);
 document.getElementById("time"+id).innerText=data.waktu||"--";
 document.getElementById("ip"+id).innerText=data.ip||"--";
-document.getElementById("data"+id).innerText="Realtime";
+document.getElementById("data"+id).innerText=sensorError?"⚠️ Sensor error":"Realtime";
 
 updateStatus(id,true);
 document.getElementById("lastUpdate").innerText=
 new Date().toLocaleTimeString("id-ID");
+}
+
+/* SENSOR ERROR: ESP32 hidup, tetapi sensor tidak terbaca */
+function showSensorError(id){
+const s=document.getElementById("levelStatus"+id);
+const card=document.getElementById("card"+id);
+delete card.dataset.level;
+document.getElementById("water"+id).style.height="0%";
+document.getElementById("bar"+id).style.width="0%";
+s.innerText="⚠️ SENSOR ERROR";
+s.style.color="#facc15";
+s.style.background="rgba(234,179,8,.15)";
 }
 
 /* LEVEL AIR */
